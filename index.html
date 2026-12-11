@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Valorant Aim Timer — 20 Min</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --card: #171a21;
+      --border: #262b36;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #ff4655;
+      --prep: #f59e0b;
+      --rest: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+    .container { width: 100%; max-width: 680px; display: flex; flex-direction: column; gap: 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+    }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .badge {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 70, 85, 0.15);
+      color: var(--accent);
+    }
+    .badge.prep { background: rgba(245, 158, 11, 0.15); color: var(--prep); }
+    .badge.rest { background: rgba(56, 189, 248, 0.15); color: var(--rest); }
+    .timer {
+      font-size: 72px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.03em;
+      line-height: 1;
+      margin: 8px 0;
+    }
+    .title { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
+    .instruction { color: var(--muted); font-size: 15px; line-height: 1.5; min-height: 45px; }
+    .progress-wrap {
+      width: 100%;
+      height: 8px;
+      background: #222631;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 20px 0;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.25s linear, background-color 0.25s ease;
+    }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; }
+    button {
+      background: #222631;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    button:hover { background: #2c3140; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover { filter: brightness(1.1); }
+    .queue { display: flex; flex-direction: column; gap: 6px; max-height: 340px; overflow-y: auto; }
+    .step {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: #13161c;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .step:hover { border-color: var(--border); }
+    .step.active { border-color: var(--accent); background: rgba(255, 70, 85, 0.08); }
+    .step.rest-item { color: var(--muted); font-size: 13px; padding: 7px 14px; }
+    .step-time { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <div class="header">
+        <span id="phaseBadge" class="badge prep">Preparação 15s</span>
+        <span id="totalRemaining" style="color: var(--muted); font-size: 13px;">Restante total: 21:45</span>
+      </div>
+      <div id="timerDisplay" class="timer">00:15</div>
+      <div id="stageTitle" class="title">Preparação Inicial</div>
+      <div id="stageInstruction" class="instruction">Volte para o Valorant e posicione-se no centro do The Range.</div>
+
+      <div class="progress-wrap">
+        <div id="progressBar" class="progress-bar"></div>
+      </div>
+
+      <div class="controls">
+        <button id="playPauseBtn" class="primary">Iniciar</button>
+        <button id="prevBtn">Anterior</button>
+        <button id="nextBtn">Próximo</button>
+        <button id="resetBtn">Resetar</button>
+        <button id="soundBtn">Som: Ligado</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 12px;">
+        Etapas da Rotina (Clique para pular)
+      </div>
+      <div id="queueList" class="queue"></div>
+    </div>
+  </div>
+
+  <script>
+    const stages = [
+      { type: "prep", title: "Preparação Inicial", duration: 15, instruction: "Volte para o Valorant e posicione-se no centro do The Range." },
+      { type: "exercise", title: "1. 10 Bots Parado (Aquecimento)", duration: 60, instruction: "Soltar a mão com tiros calmos na cabeça." },
+      { type: "rest", title: "Intervalo de Troca (15s)", duration: 15, instruction: "Ligue o Strafe nos bots para o Tracking." },
+      { type: "exercise", title: "2. Tracking", duration: 120, instruction: "1 min com Strafe ligado atirando + 1 min andando (A/D) cravando a mira no bot." },
+      { type: "rest", title: "Intervalo de Troca (15s)", duration: 15, instruction: "Vá para o fundo do The Range (10 bots parados)." },
+      { type: "exercise", title: "3. Microajustes", duration: 180, instruction: "De longe nos 10 bots parados, focando em precisão na cabeça." },
+      { type: "rest", title: "Intervalo de Troca (15s)", duration: 15, instruction: "Configure o modo Médio (30 bots) no painel." },
+      { type: "exercise", title: "4. Flick / Médio", duration: 240, instruction: "3 a 4 rodadas no Médio buscando one-tap limpo e voltando a mira ao centro." },
+      { type: "rest", title: "Intervalo de Troca (15s)", duration: 15, instruction: "Pegue o Breach e empurre 2 bots para o canto (deixe 3 no meio)." },
+      { type: "exercise", title: "5A. Deadzone — Breach (Aberto)", duration: 180, instruction: "Rajada de 2-3 balas, passo curto lateral (A/D), para e atira no próximo." },
+      { type: "rest", title: "Intervalo de Troca (15s)", duration: 15, instruction: "Posicione-se na pilastra central ou levante a parede da Sage." },
+      { type: "exercise", title: "5B. Deadzone — Cobertura", duration: 180, instruction: "Abra o ângulo, atire no exato momento do freio e volte para a cobertura." },
+      { type: "rest", title: "Intervalo de Troca (15s)", duration: 15, instruction: "Encoste na parede lateral do campo de tiro." },
+      { type: "exercise", title: "6. Abrir Pixel", duration: 240, instruction: "Abra o ângulo devagar usando só A ou D e atire assim que o bot aparecer." }
+    ];
+
+    let currentIndex = 0;
+    let timeLeft = stages[0].duration;
+    let isRunning = false;
+    let soundOn = true;
+    let intervalId = null;
+    let audioCtx = null;
+
+    function beep(freq = 660, duration = 0.12, type = "sine") {
+      if (!soundOn) return;
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function formatTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, "0");
+      const s = String(sec % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    function render() {
+      const stage = stages[currentIndex];
+      document.getElementById("timerDisplay").textContent = formatTime(timeLeft);
+      document.getElementById("stageTitle").textContent = stage.title;
+      document.getElementById("stageInstruction").textContent = stage.instruction;
+
+      const badge = document.getElementById("phaseBadge");
+      const bar = document.getElementById("progressBar");
+      badge.className = "badge";
+      if (stage.type === "prep") {
+        badge.textContent = "Preparação 15s";
+        badge.classList.add("prep");
+        bar.style.backgroundColor = "var(--prep)";
+      } else if (stage.type === "rest") {
+        badge.textContent = "Intervalo 15s";
+        badge.classList.add("rest");
+        bar.style.backgroundColor = "var(--rest)";
+      } else {
+        badge.textContent = "Treino";
+        bar.style.backgroundColor = "var(--accent)";
+      }
+
+      const pct = ((stage.duration - timeLeft) / stage.duration) * 100;
+      bar.style.width = `${pct}%`;
+
+      let rem = timeLeft;
+      for (let i = currentIndex + 1; i < stages.length; i++) rem += stages[i].duration;
+      document.getElementById("totalRemaining").textContent = `Restante total: ${formatTime(rem)}`;
+      document.getElementById("playPauseBtn").textContent = isRunning ? "Pausar" : "Iniciar";
+
+      const list = document.getElementById("queueList");
+      list.innerHTML = "";
+      stages.forEach((s, idx) => {
+        const div = document.createElement("div");
+        div.className = `step ${s.type !== "exercise" ? "rest-item" : ""} ${idx === currentIndex ? "active" : ""}`;
+        div.innerHTML = `<span>${s.title}</span><span class="step-time">${formatTime(s.duration)}</span>`;
+        div.onclick = () => selectStage(idx);
+        list.appendChild(div);
+      });
+    }
+
+    function selectStage(idx) {
+      currentIndex = idx;
+      timeLeft = stages[idx].duration;
+      render();
+    }
+
+    function tick() {
+      if (timeLeft > 1) {
+        timeLeft--;
+        if (timeLeft <= 3) beep(520, 0.08);
+        render();
+      } else if (currentIndex < stages.length - 1) {
+        currentIndex++;
+        timeLeft = stages[currentIndex].duration;
+        beep(stages[currentIndex].type === "exercise" ? 880 : 440, 0.22, "triangle");
+        render();
+      } else {
+        isRunning = false;
+        clearInterval(intervalId);
+        beep(980, 0.4, "triangle");
+        document.getElementById("stageTitle").textContent = "Treino Concluído!";
+        document.getElementById("stageInstruction").textContent = "Agora partiu 2 partidas de Mata-Mata.";
+        document.getElementById("timerDisplay").textContent = "00:00";
+        document.getElementById("progressBar").style.width = "100%";
+        document.getElementById("playPauseBtn").textContent = "Iniciar";
+      }
+    }
+
+    document.getElementById("playPauseBtn").onclick = () => {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      isRunning = !isRunning;
+      if (isRunning) {
+        beep(660, 0.1);
+        intervalId = setInterval(tick, 1000);
+      } else {
+        clearInterval(intervalId);
+      }
+      render();
+    };
+
+    document.getElementById("prevBtn").onclick = () => {
+      if (currentIndex > 0) selectStage(currentIndex - 1);
+    };
+
+    document.getElementById("nextBtn").onclick = () => {
+      if (currentIndex < stages.length - 1) selectStage(currentIndex + 1);
+    };
+
+    document.getElementById("resetBtn").onclick = () => {
+      isRunning = false;
+      clearInterval(intervalId);
+      selectStage(0);
+    };
+
+    document.getElementById("soundBtn").onclick = () => {
+      soundOn = !soundOn;
+      document.getElementById("soundBtn").textContent = `Som: ${soundOn ? "Ligado" : "Mudo"}`;
+    };
+
+    render();
+  </script>
+</body>
+</html>
